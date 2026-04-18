@@ -38,6 +38,12 @@ function getAutonomousControls(stressLevel) {
 }
 
 app.get("/api/v1/livestock/status", (_req, res) => {
+  // If running in Vercel Serverless (not main module), the background interval won't tick reliably.
+  // Generate a fresh reading dynamically on request.
+  if (require.main !== module) {
+    latestReading = generateSensorData();
+  }
+
   const stressClassification = classifyStressLevel(latestReading.thi);
 
   let activeControls;
@@ -133,20 +139,24 @@ app.get("/health", (_req, res) => {
   res.json({ status: "ok", uptime: process.uptime() });
 });
 
-app.listen(PORT, () => {
-  console.log(`\n🐄 ThermaHerd AI server running → http://localhost:${PORT}`);
-  console.log(`   GET  /api/v1/livestock/status`);
-  console.log(`   POST /api/v1/controls/override`);
-  console.log(`   GET  /api/v1/controls/status`);
-  console.log(`   GET  /health\n`);
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`\n🐄 ThermaHerd AI server running → http://localhost:${PORT}`);
+    console.log(`   GET  /api/v1/livestock/status`);
+    console.log(`   POST /api/v1/controls/override`);
+    console.log(`   GET  /api/v1/controls/status`);
+    console.log(`   GET  /health\n`);
 
-  startSimulation((data) => {
-    latestReading = data;
+    startSimulation((data) => {
+      latestReading = data;
+    });
   });
-});
 
-process.on("SIGINT", () => {
-  console.log("\n[server] Shutting down…");
-  stopSimulation();
-  process.exit(0);
-});
+  process.on("SIGINT", () => {
+    console.log("\n[server] Shutting down…");
+    stopSimulation();
+    process.exit(0);
+  });
+}
+
+module.exports = app;
